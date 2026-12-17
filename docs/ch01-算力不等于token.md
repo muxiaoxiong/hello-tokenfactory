@@ -1,4 +1,4 @@
-# 第 1 章　算力 ≠ token：从裸卡到可用服务
+# 第 1 章　算力 ≠ token
 
 ## 1.1 从 `transformers.generate` 到推理引擎
 
@@ -97,7 +97,7 @@ Prefill（输入 n 个 token）一次前向：读取权重 `2P` 字节（一次�
 
 Decode 的算术强度 ≈ batch size。batch 从 1 增到 64：权重读取量**不变**，服务的 token 数变成 64 倍，算术强度从 1 升到 64——**一次权重读取，服务了 64 个 token**，这就是 batch 是吞吐第一杠杆的原因。但上限明显：显存（KV Cache 随 batch 增长，1.4 节算账）、延迟（batch 大了单请求等待变长，撞回 Goodput 拐点）、收益递减（算术强度超过 ~295 后算力已饱和，只剩延迟在涨）。
 
-两阶段混在同一组 GPU 上会互相伤害：长 prompt 的 prefill 占用大量算力，正在进行的 decode 被挤到后面 → **TPOT 尖刺**；为控 TPOT 而限制 prefill → **TTFT 变差**；两者最优 batch size 与并行策略不同，只能折中。**这个矛盾没法在单机内彻底解决，只能缓解**（Chunked Prefill，第 5 章）**或绕过**（PD 分离，第 13 章）。
+两阶段混在同一组 GPU 上会互相伤害：长 prompt 的 prefill 占用大量算力，正在进行的 decode 被挤到后面 → **TPOT 尖刺**；为控 TPOT 而限制 prefill → **TTFT 变差**；两者最优 batch size 与并行策略不同，只能折中。**这个矛盾没法在单机内彻底解决，只能缓解**（Chunked Prefill，第 6 章）**或绕过**（PD 分离，第 11 章）。
 
 ## 1.4 显存账本：显存都去哪了
 
@@ -127,7 +127,7 @@ KV_bytes = 2 × 32 × 8 × 128 × 4096 × 2 ≈ 536 MB / 请求
 
 这也解释了长上下文并发数掉得狠（上下文翻倍，KV Cache 翻倍，算力没变）、量化为什么受欢迎（权重省下的显存就是实打实的并发数）、PagedAttention 为什么值钱（把碎片浪费抠出来就是白捡的并发）。
 
-`gpu-memory-utilization` 不是越大越好，余量要应付峰值激活值（长序列、大 batch 时突增）、分配器碎片、多模态与超长 prompt。**用满显存的直接后果是 OOM 崩溃，而不是「略微变慢」**，第 10.2 节会讲这个值该怎么设。
+`gpu-memory-utilization` 不是越大越好，余量要应付峰值激活值（长序列、大 batch 时突增）、分配器碎片、多模态与超长 prompt。**用满显存的直接后果是 OOM 崩溃，而不是「略微变慢」**，第 15.2 节会讲这个值该怎么设。
 
 配套脚本 `src/ch01-foundations/memory_calculator.py` 把上述计算自动化：每 token KV 字节数 = `2 × layers × kv_heads × head_dim × dtype_bytes`，再反推并发上限。
 
@@ -142,7 +142,7 @@ KV_bytes = 2 × 32 × 8 × 128 × 4096 × 2 ≈ 536 MB / 请求
 | **TGI**          | 部署简单（HuggingFace），已进维护模式，新项目不建议          |
 | **Ollama**       | 极简本地运行，适合本地开发，不用于生产                         |
 
-本项目聚焦 vLLM 和 SGLang：二者覆盖了绝大多数生产场景，是开源推理的事实双雄；代表两条不同的优化路线——vLLM 从显存管理切入（PagedAttention），SGLang 从请求复用切入（RadixAttention）；能力大量重叠，简单说「谁更快」没有意义，**第 14.1 节会做深度对比，给出按场景的选型建议。**
+本项目聚焦 vLLM 和 SGLang：二者覆盖了绝大多数生产场景，是开源推理的事实双雄；代表两条不同的优化路线——vLLM 从显存管理切入（PagedAttention），SGLang 从请求复用切入（RadixAttention）；能力大量重叠，简单说「谁更快」没有意义，**第 12.1 节会做深度对比，给出按场景的选型建议。**
 
 选型不必过度纠结：引擎都提供 OpenAI 兼容 API，**换个 `base_url` 就能切换**；真正要重写的是引擎特有的能力（DSL、Engine API、特定的投机解码配置）。先选定一个跑起来，用真实负载压测，再决定是否切换。
 
